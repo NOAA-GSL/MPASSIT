@@ -524,6 +524,7 @@ subroutine fill_missing_field(localpet,in_field,out_field,nd,nx,ny,method, &
                                          dstmaskvalues=(/0/), &
                                         srcTermProcessing=isrctermprocessing, &
                                         unmappedaction=ESMF_UNMAPPEDACTION_IGNORE,&
+                                        unmappedDstList=unmapped_ptr_v, &
                                         rc=rc)
         if(ESMF_logFoundError(rcToCheck=rc, msg=ESMF_LOGERR_PASSTHRU, line=__LINE__,file=__FILE__)) &
           call error_handler("IN FieldRegridStore", rc)
