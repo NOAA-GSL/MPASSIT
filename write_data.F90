@@ -476,7 +476,7 @@ contains
                call netcdf_err(error ,'SETTING COLLECTIVE ACCESS')     
             endif
 
-            error = nf90_def_var(ncid, 'Z_C', NF90_FLOAT, (/dim_lon, dim_lat, dim_zp1, dim_time/), id_z)
+            error = nf90_def_var(ncid, 'Z_C', NF90_FLOAT, (/dim_lon, dim_lat, dim_z, dim_time/), id_z)
             call netcdf_err(error, 'DEFINING Z_C FIELD')
             error = nf90_put_att(ncid, id_z, "description", "Layer center height above mean sea level")
             call netcdf_err(error, 'DEFINING Z_C NAME')
@@ -490,6 +490,8 @@ contains
             call netcdf_err(error, 'DEFINING STAGGER')
             error = nf90_put_att(ncid, id_z, "FieldType", 104)
             call netcdf_err(error, 'DEFINING FieldType')
+            error = nf90_put_att(ncid, id_z, "_FillValue", missing_value)
+            call netcdf_err(error, 'DEFINING _FillValue')
             error =  nf90_var_par_access(ncid, id_z, NF90_COLLECTIVE)
             call netcdf_err(error ,'SETTING COLLECTIVE ACCESS')
 
@@ -946,10 +948,10 @@ contains
                     call netcdf_err(error, 'DEFINING MEMORYORDER')
                     error = nf90_put_att(ncid, id_vars3_nzp1(i), "coordinates", "XLONG XLAT XTIME")
                     call netcdf_err(error, 'DEFINING COORD')
-                    if (wrf_mod_vars .and. trim(varname) == 'PHB') then
-                        error = nf90_put_att(ncid, id_vars3_nzp1(i), "units", "gpm")
+                    if (trim(varname) == 'PHB') then
+                        error = nf90_put_att(ncid, id_vars3_nzp1(i), "units", "m2 s-2")
                         call netcdf_err(error, 'DEFINING UNITS')
-                        error = nf90_put_att(ncid, id_vars3_nzp1(i), "description", "Base Geopotential Height")
+                        error = nf90_put_att(ncid, id_vars3_nzp1(i), "description", "base-state geopotential")
                         call netcdf_err(error, 'DEFINING LONG_NAME')
                     else
                         error = nf90_put_att(ncid, id_vars3_nzp1(i), "units", target_hist_units_3d_nzp1(i))
@@ -973,9 +975,9 @@ contains
                         call netcdf_err(error, 'DEFINING MEMORYORDER')
                         error = nf90_put_att(ncid, id_ph, "coordinates", "XLONG XLAT XTIME")
                         call netcdf_err(error, 'DEFINING COORD')
-                        error = nf90_put_att(ncid, id_ph, "units", "gpm")
+                        error = nf90_put_att(ncid, id_ph, "units", "m2 s-2")
                         call netcdf_err(error, 'DEFINING UNITS')
-                        error = nf90_put_att(ncid, id_ph, "description", 'Perturbation Geopotential Height')
+                        error = nf90_put_att(ncid, id_ph, "description", 'perturbation geopotential')
                         call netcdf_err(error, 'DEFINING LONG_NAME')
                         error = nf90_put_att(ncid, id_ph, "stagger", "Z")
                         call netcdf_err(error, 'DEFINING STAGGER')
@@ -1499,10 +1501,12 @@ contains
                 if (trim(varname) == 'PHB') then
                    do n = clb(1),cub(1)
                    do j = clb(2),cub(2)
-                      if (dum3dptr(n,j,1) == missing_value) cycle
+                      if (dum3dptr(n,j,1) == missing_value) then
+                         dum3d(n, j, :) = missing_value
+                         cycle
+                      end if
                       do k = 2, nzp1_input
                          dum3d(n, j, k - 1) = 0.5*(dum3dptr(n, j, k) + dum3dptr(n, j, k - 1))
-                         dum3d(n,j, k - 1) = dum3dptr(n,j, k - 1) * 9.81
                       end do
                    end do
                    end do
@@ -1510,11 +1514,13 @@ contains
                    error = nf90_put_var(ncid, id_z, dum3d(:,:,1:nz_input), start = (/clb(1),clb(2),1,1/), & 
                                 count=(/count1, count2, nz_input, 1/))
                    call netcdf_err(error, 'WRITING RECORD')
-
-                        !dum3dp1 = dum3dp1*9.81
                 end if
 
                 dum3d(:, :, :) = dum3dptr(clb(1):cub(1),clb(2):cub(2),:)
+                ! PHB is interpolated as height (m); WRF expects geopotential (m^2/s^2)
+                if (trim(varname) == 'PHB') then
+                   where (dum3d /= missing_value) dum3d = dum3d*9.81
+                end if
                 if (localpet==0) print *, trim(varname), minval(dum3d), maxval(dum3d)
                 error = nf90_put_var(ncid, id_vars3_nzp1(i), dum3d, start = (/clb(1),clb(2),1,1/), &
                                         count=(/count1, count2, nz_input + 1, 1/))
